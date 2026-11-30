@@ -207,15 +207,43 @@ func (e *Engine) WeaponPanel(slot string) map[string]any {
 	return nil
 }
 
-// SkillLevelsFinal 最终技能等级：[(技能名, 等级)]（trio + 溯源加成并钳制 1-12）。
+// SkillLevelsFinal 最终技能等级：[(技能名, 等级)]（基础 trio + wasm 结算的溯源 / 升华加成，钳制 1-30）。
 func (e *Engine) SkillLevelsFinal() [][2]any {
 	names, _ := e.S["skillNames"].([]string)
-	finals, _ := e.S["skillLevelsFinal"].([]int)
+	base, _ := e.S["skillLevel"].([]int)
+	attrs, err := e.wasmFullAttrs()
+	if err != nil {
+		panic(err)
+	}
+	bonus := func(key string) float64 {
+		if attrs == nil {
+			return 0
+		}
+		return numOrZero(attrs[key])
+	}
+	bonuses := []float64{bonus("E技能等级"), bonus("Q技能等级"), bonus("P技能等级")}
 	out := make([][2]any, 0, len(names))
 	for i, name := range names {
-		var level any
-		if i < len(finals) {
-			level = finals[i]
+		slot := 2
+		if i <= 0 {
+			slot = 0
+		} else if i == 1 {
+			slot = 1
+		}
+		baseLevel := 10
+		if len(base) > 0 {
+			if slot < len(base) {
+				baseLevel = base[slot]
+			} else {
+				baseLevel = base[len(base)-1]
+			}
+		}
+		level := int(math.Floor(float64(baseLevel) + bonuses[slot] + 0.5))
+		if level < 1 {
+			level = 1
+		}
+		if level > 30 {
+			level = 30
 		}
 		out = append(out, [2]any{name, level})
 	}

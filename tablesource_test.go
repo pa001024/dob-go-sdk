@@ -5,12 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strconv"
 	"testing"
 )
 
 type fakeTableGameData struct {
-	values map[string][]any
+	values  map[string][]any
+	objects map[string]map[string]any
 }
 
 func newFakeTableGameData(t *testing.T) *fakeTableGameData {
@@ -26,15 +28,31 @@ func newFakeTableGameData(t *testing.T) *fakeTableGameData {
 	for _, e := range AsList(data["petEntries"]) {
 		entries = append(entries, e)
 	}
-	return &fakeTableGameData{values: map[string][]any{
-		"char": data["chars"].([]any), "mod": data["mods"].([]any),
-		"buff": data["buffs"].([]any), "effect": effects,
-		"weapon": data["weapons"].([]any), "pet": data["pets"].([]any),
-		"pet:petEntrys": entries, "monster": data["monsters"].([]any),
-	}}
+	return &fakeTableGameData{
+		values: map[string][]any{
+			"char": data["chars"].([]any), "mod": data["mods"].([]any),
+			"buff": data["buffs"].([]any), "effect": effects,
+			"weapon": data["weapons"].([]any), "pet": data["pets"].([]any),
+			"pet:petEntrys": entries, "monster": data["monsters"].([]any),
+		},
+		objects: map[string]map[string]any{"trace": AsMap(data["traces"])},
+	}
 }
 
 func (f *fakeTableGameData) IterAll(dataset string, q GameDataQuery, yield func(page map[string]any) bool) error {
+	if objects, ok := f.objects[dataset]; ok {
+		keys := make([]string, 0, len(objects))
+		for key := range objects {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		items := make([]any, 0, len(keys))
+		for _, key := range keys {
+			items = append(items, map[string]any{"key": key, "data": objects[key]})
+		}
+		yield(map[string]any{"total": len(items), "items": items})
+		return nil
+	}
 	values := f.values[dataset]
 	var items []any
 	for i, v := range values {
@@ -147,13 +165,17 @@ func TestDataPackLoadTables(t *testing.T) {
 	pack := NewDataPackStore(dir, "", "-")
 	pack.activeVersion = "stub"
 	pack.moduleCache = map[string]map[string]any{
-		"char.data":    {"default": []any{map[string]any{"id": 1, "名称": "a"}}},
-		"mod.data":     {"default": []any{}},
-		"buff.data":    {"default": []any{}},
-		"effect.data":  {"default": []any{}},
-		"weapon.data":  {"default": []any{}},
-		"pet.data":     {"default": []any{}, "petEntrys": []any{}},
-		"monster.data": {"default": []any{}},
+		"char.data":              {"default": []any{map[string]any{"id": 1, "名称": "a"}}},
+		"mod.data":               {"default": []any{}},
+		"buff.data":              {"default": []any{}},
+		"effect.data":            {"default": []any{}},
+		"weapon.data":            {"default": []any{}},
+		"pet.data":               {"default": []any{}, "petEntrys": []any{}},
+		"monster.data":           {"default": []any{}},
+		"trace.data":             {"default": map[string]any{}},
+		"dnaseasonequip.data":    {"affixes": []any{}, "slots": []any{}},
+		"dnaseasonprogress.data": {"talents": []any{}, "stages": []any{}},
+		"transcendbuff.data":     {"TRANSCEND_BUFFS": []any{}, "UNIQUE_AFFIX_MAP": map[string]any{}},
 	}
 	tables, err := pack.LoadTables()
 	if err != nil {

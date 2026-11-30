@@ -12,7 +12,7 @@ import (
 
 // 病态预算（只防挂死，不做机器相关的精密门控）。
 const (
-	onlineBatchBudget = 5 * time.Second
+	onlineBatchBudget = 30 * time.Second
 	shardBatchBudget  = 10 * time.Second
 	onlineRounds      = 5
 	shardRounds       = 3

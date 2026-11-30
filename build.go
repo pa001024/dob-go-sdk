@@ -24,7 +24,33 @@ type BuildOptions struct {
 
 func jsRoundHalfUp(x float64) int { return int(math.Floor(x + 0.5)) }
 
-// NormalizeSkillLevels 复刻 normalizeCharSkillLevels：数字→三元组；数组缺项沿首项补齐；各项取整钳制 1-12。
+// NormalizeAssistEnabled 协战侧缺启用位时按 `teamN` 是否为有效角色推断
+// （与 TS `normalizeAssistSideSettings` 同口径；wasm 只在 assistN 是对象时解析该侧）。
+func NormalizeAssistEnabled(settings map[string]any) map[string]any {
+	out := make(map[string]any, len(settings))
+	for key, value := range settings {
+		out[key] = value
+	}
+	for _, pair := range [][2]string{{"assist1", "team1"}, {"assist2", "team2"}} {
+		side, team := pair[0], pair[1]
+		current := AsMap(out[side])
+		if _, ok := current["enabled"].(bool); ok {
+			continue
+		}
+		if teamID := out[team]; !IsNum(teamID) || Num(teamID) <= 0 {
+			continue
+		}
+		merged := make(map[string]any, len(current)+1)
+		for key, value := range current {
+			merged[key] = value
+		}
+		merged["enabled"] = true
+		out[side] = merged
+	}
+	return out
+}
+
+// NormalizeSkillLevels 复刻 normalizeCharSkillLevels：数字→三元组；数组缺项沿首项补齐；基础等级取整钳制 1-10。
 func NormalizeSkillLevels(value V) []int {
 	clamp := func(level V, fallback int) int {
 		f, ok := toFiniteFloat(level)
@@ -35,8 +61,8 @@ func NormalizeSkillLevels(value V) []int {
 		if v < 1 {
 			v = 1
 		}
-		if v > 12 {
-			v = 12
+		if v > 10 {
+			v = 10
 		}
 		return v
 	}
@@ -141,6 +167,7 @@ func BuildState(charID int, settings map[string]any, tables *GameDataTables, opt
 	if settings == nil {
 		settings = map[string]any{}
 	}
+	settings = NormalizeAssistEnabled(settings)
 	rawLevels := V(settings["charSkillLevel"])
 	if opts.HasLevels {
 		rawLevels = anySlice(opts.SkillLevels)
@@ -157,11 +184,26 @@ func BuildState(charID int, settings map[string]any, tables *GameDataTables, opt
 		}
 	}
 	traceTexts := AsList(charRaw["溯源"])
-	traceLevel := 0
+	explicitTraces, hasTraces := settings["traces"]
 	if opts.HasTraces {
-		traceLevel = opts.Traces
-	} else if v, ok := settings["traces"]; ok {
-		traceLevel = int(Num(v))
+		explicitTraces, hasTraces = opts.Traces, true
+	}
+	traceLevel := traceLevelMax
+	if hasTraces {
+		traceLevel = int(Num(explicitTraces))
+		if traceLevel < 0 {
+			traceLevel = 0
+		}
+		if traceLevel > traceLevelMax {
+			traceLevel = traceLevelMax
+		}
+		offRoots := []any{}
+		for root := 1; root <= traceLevelMax; root++ {
+			if root > traceLevel {
+				offRoots = append(offRoots, root)
+			}
+		}
+		settings["traceOffRoots"] = offRoots
 	}
 	traceBonus := ParseTraceLevels(traceTexts, traceLevel)
 	finals := make([]int, len(skillNames))
@@ -170,8 +212,8 @@ func BuildState(charID int, settings map[string]any, tables *GameDataTables, opt
 		if lv < 1 {
 			lv = 1
 		}
-		if lv > 12 {
-			lv = 12
+		if lv > 30 {
+			lv = 30
 		}
 		finals[i] = lv
 	}

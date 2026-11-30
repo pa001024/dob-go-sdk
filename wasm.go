@@ -25,7 +25,7 @@ import (
 var dobCalcWasm []byte
 
 // WasmPackageVersion 随包 wasm 对应的 dob-calc-core 版本。
-const WasmPackageVersion = "dob-calc-core 0.2.4"
+const WasmPackageVersion = "dob-calc-core 0.3.1"
 
 // WasmEvaluateError wasm 求值返回 ok:false 信封。
 type WasmEvaluateError struct{ Message string }
@@ -60,6 +60,16 @@ func tablesToModulesJSON(tables *GameDataTables) ([]byte, error) {
 		}
 		return out
 	}
+	traceEffects := map[string]any{}
+	transcendEquip := map[string]any{}
+	transcendProgress := map[string]any{}
+	transcendBuff := map[string]any{}
+	if tables != nil {
+		traceEffects = tables.TraceEffectsTable()
+		transcendEquip = tables.TranscendEquip
+		transcendProgress = tables.TranscendProgress
+		transcendBuff = tables.TranscendBuff
+	}
 	modules := map[string]any{
 		"char.data":    strList(raw["chars"]),
 		"mod.data":     strList(raw["mods"]),
@@ -69,6 +79,11 @@ func tablesToModulesJSON(tables *GameDataTables) ([]byte, error) {
 		"monster.data": nonNull(raw["monsters"]),
 		"pet.data":     strList(raw["pets"]),
 		"petTraits":    strList(raw["pet_entries"]),
+		"traceEffects": traceEffects,
+		// 升华数据模块：裸 `transcend` 配置的 Rust 侧派生依赖（缺省空对象 → 不派生）
+		"dnaseasonequip.data":    transcendEquip,
+		"dnaseasonprogress.data": transcendProgress,
+		"transcendbuff.data":     transcendBuff,
 	}
 	return json.Marshal(modules)
 }
@@ -100,7 +115,7 @@ func NewWasmBackend(tables *GameDataTables) (*WasmBackend, error) {
 	// -Oz 产物含 tail-call 与 typed function references：wazero 默认仅启用 CoreFeaturesV2，
 	// 需显式开启 experimental 特性（wazero 自带 spectest 覆盖，无需 cgo 换库）。
 	runtime := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().
-		WithCoreFeatures(api.CoreFeaturesV2 | experimental.CoreFeaturesTailCall | experimental.CoreFeaturesTypedFunctionReferences))
+		WithCoreFeatures(api.CoreFeaturesV2|experimental.CoreFeaturesTailCall|experimental.CoreFeaturesTypedFunctionReferences))
 	mod, err := runtime.InstantiateWithConfig(ctx, dobCalcWasm, wazero.NewModuleConfig())
 	if err != nil {
 		runtime.Close(ctx)

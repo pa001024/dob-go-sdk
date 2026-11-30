@@ -58,6 +58,10 @@ func onlineTables(t *testing.T) *GameDataTables {
 		entries = append(entries, e)
 	}
 	raw["pet_entries"] = entries
+	raw["traces"] = map[string]any{}
+	if traces, ok := data["traces"].(map[string]any); ok {
+		raw["traces"] = traces
+	}
 	tables, err := TablesFromDict(raw)
 	if err != nil {
 		t.Fatal(err)

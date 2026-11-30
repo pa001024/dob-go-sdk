@@ -115,6 +115,10 @@ func TestWasmShardExpressions(t *testing.T) {
 		}
 	}
 	raw["monsters"] = monsters
+	raw["traces"] = map[string]any{}
+	if traces, ok := data["traces"].(map[string]any); ok {
+		raw["traces"] = traces
+	}
 	tables, err := TablesFromDict(raw)
 	if err != nil {
 		t.Fatal(err)

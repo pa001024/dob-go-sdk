@@ -16,8 +16,8 @@ import (
 
 var goldenDir = "../python/tests/golden"
 
-// EngineTables 是 Engine 用的 8 张标准表。
-var EngineTables = []string{"chars", "mods", "buffs", "effects", "weapons", "pets", "pet_entries", "monsters"}
+// EngineTables 是 Engine 用的 9 张标准表。
+var EngineTables = []string{"chars", "mods", "buffs", "effects", "weapons", "pets", "pet_entries", "monsters", "traces"}
 
 func loadTables(kind string) (*dob.GameDataTables, error) {
 	switch kind {
@@ -48,7 +48,7 @@ func loadTables(kind string) (*dob.GameDataTables, error) {
 		return dob.TablesFromDict(map[string]any{
 			"chars": data["chars"], "mods": data["mods"], "buffs": data["buffs"],
 			"effects": effects, "weapons": data["weapons"], "pets": data["pets"],
-			"pet_entries": data["petEntries"], "monsters": data["monsters"],
+			"pet_entries": data["petEntries"], "monsters": data["monsters"], "traces": data["traces"],
 		})
 	default:
 		return nil, fmt.Errorf("未知通道: %s（可选 fixture / datapack / modules）", kind)

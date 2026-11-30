@@ -522,10 +522,18 @@ func (s *DataPackStore) LoadTables() (*GameDataTables, error) {
 		}
 	}
 	raw := map[string]any{}
-	for _, table := range []string{"chars", "mods", "buffs", "effects", "weapons", "pets", "pet_entries", "monsters"} {
+	for _, table := range []string{
+		"chars", "mods", "buffs", "effects", "weapons", "pets", "pet_entries", "monsters", "traces",
+		"transcend_equip", "transcend_progress", "transcend_buff",
+	} {
 		record, err := s.LoadModule(ModuleDefaults[table])
 		if err != nil {
 			return nil, err
+		}
+		if _, ok := TranscendModules[table]; ok {
+			// 升华模块无 default 导出：整模块命名导出即 Rust 侧数据对象
+			raw[table] = record
+			continue
 		}
 		if exp, ok := PetExports[table]; ok {
 			raw[table] = record[exp]
@@ -533,7 +541,11 @@ func (s *DataPackStore) LoadTables() (*GameDataTables, error) {
 			raw[table] = record["default"]
 		}
 		if raw[table] == nil {
-			raw[table] = []any{}
+			if ObjectTables[table] {
+				raw[table] = map[string]any{}
+			} else {
+				raw[table] = []any{}
+			}
 		}
 	}
 	raw["curves"] = map[string]any{}

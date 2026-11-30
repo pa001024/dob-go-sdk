@@ -14,8 +14,8 @@ import (
 	dob "github.com/pa001024/dob-go-sdk"
 )
 
-// EngineTables 是 Engine 用的 8 张标准表。
-var EngineTables = []string{"chars", "mods", "buffs", "effects", "weapons", "pets", "pet_entries", "monsters"}
+// EngineTables 是 Engine 用的 9 张标准表。
+var EngineTables = []string{"chars", "mods", "buffs", "effects", "weapons", "pets", "pet_entries", "monsters", "traces"}
 
 func makeSource(kind, cacheDir string) (dob.TableSource, error) {
 	switch kind {

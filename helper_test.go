@@ -39,6 +39,10 @@ func tablesFor(t *testing.T, data map[string]any) *GameDataTables {
 		"weapons": "weapons", "pets": "pets", "pet_entries": "petEntries", "monsters": "monsters",
 	}
 	raw := map[string]any{}
+	raw["traces"] = map[string]any{}
+	if traces, ok := data["traces"].(map[string]any); ok {
+		raw["traces"] = traces
+	}
 	for _, table := range []string{"chars", "mods", "buffs", "effects", "weapons", "pets", "pet_entries", "monsters"} {
 		var list []any
 		for _, e := range AsList(data[keyOf[table]]) {

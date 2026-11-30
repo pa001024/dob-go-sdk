@@ -44,7 +44,7 @@ snapshot.Evaluate("角色::攻击!")
 cd sdk/go && go test ./...
 ```
 
-73 tests 全过（含 4 个性能基线，零 skip）。测试清单：parity 42 式、attrs/panels、技能等级 trio + 溯源、7 线上 BD 全量变量、技能字段、快照、数据源抽象、形状归一化、wasm parity。
+73 tests 全过（含 4 个性能基线，零 skip）。测试清单：parity 42 式、attrs/panels、技能等级 trio + 溯源、7 线上 BD 全量变量、技能字段、快照、数据源抽象、形状归一化、wasm parity、裸 `transcend` 原生派生（词条/专属/宝石/协战装备/显式天赋/变体/v1/特效勾选）。
 
 示例：`go run ./examples/panels [fixture|datapack|modules]`、`go run ./examples/snapshot <bdid> [datapack|modules] [表达式...]`。
 
@@ -52,12 +52,26 @@ cd sdk/go && go test ./...
 
 | 基线 | best | 锚点 |
 |---|---|---|
-| online 七 BD 一批（装配 + 目标值 + 全量属性） | ~1.5ms（best-of-5） | 目标值 + 全量 attrs 对 `online_expected.json` |
-| shard 一批（42 表达式 + 全量属性） | 见 `TestWasmShardExpressions` | 逐式对 `shardBuild1_expr.json` 真机值 |
-| `activate(1.6.208.8)` / `load_tables()` | ~344ms / ~1ms | 8 表条数 `33/586/209/71/71/152/73/393` |
+| online 七 BD 一批（装配 + 目标值 + 全量属性） | ~4.7s（best-of-5） | 目标值 + 全量 attrs 对 `online_expected.json`；fixture 为全量当前表，每轮各自建 wasm 表会话 |
+| shard 一批（42 表达式 + 全量属性） | ~0.67s（best-of-3） | 逐式对 `shardBuild1_expr.json` 真机值 |
+| `activate(1.6.208.8)` / `load_tables()` | ~456ms / ~0.5ms | 8 表条数 `33/586/209/71/71/152/73/393` |
 
 ### 版本记录
 
+- **未发布**：同步 `dob-calc-core` 0.3.1。
+  - 新增 `dnaseasonequip` / `dnaseasonprogress` / `transcendbuff` 三个升华数据模块并注入 wasm 请求：
+    SDK 拿到线上存储形态的裸 `transcend`（含装备 / 天赋 / 技能替换）时由 Rust 核心原生派生载荷，
+    结果与上游 TS 逐值一致；缺模块时内核会报错而不是静默少算。
+  - `ModuleStore` 按 `模块 id:导出名` 逐数据集拉取升华模块并拼回对象；`DataPackStore` 直接取整模块导出。
+  - 新增 `transcend_raw_test.go`（10 例：词条/专属/宝石/协战装备（含四槽位太古终锻）/显式天赋/变体/v1 兼容/特效勾选）。
+- **0.4.1**：同步 `dob-calc-core` 0.3.0（结构化溯源 / 属性上限建模 / 升华装备等内核改动）。
+  - 新增 `trace.data`（`traces` 表）与 `GameDataTables.TraceEffectsTable()`：按 TS `buildTraceEffectTable`
+    口径合并精确溯源表与 `{角色名}{N}溯` 手写 BUFF 派生 / 固定技能等级模式，作为 `traceEffects` 传给 wasm。
+  - `BuildState` 对缺失启用位的协战侧按 `teamN` 推断 `enabled`（与 TS `normalizeAssistSideSettings` 同口径）；
+    `Traces=N` 统一映射到 `traceOffRoots`，最终技能等级改由 wasm 结算（基础 1-10 / 有效 1-30）。
+  - parity fixture 刷新为 packages/data@1.5.8 全量当前表；`online_expected.json` / `shardBuild1_expr.json` /
+    `point2.json` 与 Python SDK 共用并由当前 TS 重算。
+  - 修正内核 `panels_for` 漏刷来源表导致 BUFF 追伤表达式漏算（与 `compute_panels` 同口径）。
 - **0.4.0**：移除原生 Go 计算引擎（`damage/evaluate/ast/jscode/curves/entities.go`
   及配套单测），`NewEngine` 改为内嵌 `dob-calc-core` wasm 的纯 facade（`wazero` 转为硬依赖）；
   新增 `dobcc_skill_fields` / `dobcc_panels` Rust 端点支撑技能字段与全槽面板；

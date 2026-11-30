@@ -49,7 +49,7 @@ type GameDataQuerier interface {
 //
 // 同时实现原始表数据源抽象接口（LoadTables），可直接给 Engine 使用。
 // 模块列表在声明时确定（modules 表名子集 / mapping 表→数据集全量映射，
-// 缺省 8 张全量表），LoadTables 只拉取声明过的表。
+// 缺省 9 张全量表），LoadTables 只拉取声明过的表。
 type ModuleStore struct {
 	GameData GameDataQuerier
 	CacheDir string
@@ -199,6 +199,16 @@ func (s *ModuleStore) Datasets() []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, table := range s.Tables() {
+		if spec, ok := TranscendModules[table]; ok {
+			for _, export := range spec.Exports {
+				ds := spec.Module + ":" + export
+				if !seen[ds] {
+					seen[ds] = true
+					out = append(out, ds)
+				}
+			}
+			continue
+		}
 		ds := s.Mapping[table]
 		if !seen[ds] {
 			seen[ds] = true
@@ -235,8 +245,27 @@ func (s *ModuleStore) Tables() []string {
 // Preload 预拉取声明过的所有模块（去重按 dataset）。
 func (s *ModuleStore) Preload(q GameDataQuery) (map[string]int, error) {
 	out := map[string]int{}
-	for _, ds := range s.Datasets() {
-		items, err := s.Fetch(ds, "array", q)
+	for table, ds := range s.Mapping {
+		if spec, ok := TranscendModules[table]; ok {
+			for _, export := range spec.Exports {
+				exportDS := spec.Module + ":" + export
+				kind := TranscendExportKinds[export]
+				if kind == "" {
+					kind = "array"
+				}
+				items, err := s.Fetch(exportDS, kind, q)
+				if err != nil {
+					return nil, err
+				}
+				out[exportDS] = len(items)
+			}
+			continue
+		}
+		kind := DatasetKinds[table]
+		if kind == "" {
+			kind = "array"
+		}
+		items, err := s.Fetch(ds, kind, q)
 		if err != nil {
 			return nil, err
 		}
@@ -248,8 +277,28 @@ func (s *ModuleStore) Preload(q GameDataQuery) (map[string]int, error) {
 // LoadTables 数据源抽象接口实现：只拉取声明时的模块列表。
 func (s *ModuleStore) LoadTables() (*GameDataTables, error) {
 	raw := map[string]any{}
-	for _, table := range s.Tables() {
-		v, err := s.GetValue(s.Mapping[table], "array", true, GameDataQuery{})
+	for table, dataset := range s.Mapping {
+		if spec, ok := TranscendModules[table]; ok {
+			record := map[string]any{}
+			for _, export := range spec.Exports {
+				kind := TranscendExportKinds[export]
+				if kind == "" {
+					kind = "array"
+				}
+				v, err := s.GetValue(spec.Module+":"+export, kind, true, GameDataQuery{})
+				if err != nil {
+					return nil, err
+				}
+				record[export] = v
+			}
+			raw[table] = record
+			continue
+		}
+		kind := DatasetKinds[table]
+		if kind == "" {
+			kind = "array"
+		}
+		v, err := s.GetValue(dataset, kind, true, GameDataQuery{})
 		if err != nil {
 			return nil, err
 		}
