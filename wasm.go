@@ -116,6 +116,15 @@ func NewWasmBackend(tables *GameDataTables) (*WasmBackend, error) {
 	// 需显式开启 experimental 特性（wazero 自带 spectest 覆盖，无需 cgo 换库）。
 	runtime := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().
 		WithCoreFeatures(api.CoreFeaturesV2|experimental.CoreFeaturesTailCall|experimental.CoreFeaturesTypedFunctionReferences))
+	// Rust 长任务通过 `env.dobcc_log(ptr, len)` 推送进度日志：SDK 无界面，提供空实现满足实例化
+	if _, err := runtime.NewHostModuleBuilder("env").
+		NewFunctionBuilder().
+		WithFunc(func(context.Context, api.Module, uint32, uint32) {}).
+		Export("dobcc_log").
+		Instantiate(ctx); err != nil {
+		runtime.Close(ctx)
+		return nil, fmt.Errorf("wasm 日志导入初始化失败: %w", err)
+	}
 	mod, err := runtime.InstantiateWithConfig(ctx, dobCalcWasm, wazero.NewModuleConfig())
 	if err != nil {
 		runtime.Close(ctx)
